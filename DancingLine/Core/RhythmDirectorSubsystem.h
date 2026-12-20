@@ -122,6 +122,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rhythm|Clock")
 	ERhythmPlaybackState GetCurrentAudioState() const;
 	
+	// 告知已踩中音符
+	UFUNCTION(BlueprintCallable, Category = "Rhythm|Control")
+	void NotifyIntroNoteTriggered(int32 IntroNoteIndex);
+	
 	UFUNCTION(BlueprintCallable, Category = "Rhythm|Clock")
 	float GetMainTrackDuration() const;
 	
@@ -158,6 +162,8 @@ private:
 	UFUNCTION()
 	void HandleAudioFinished();
 	
+
+	
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> MainTrack = nullptr;
 	
@@ -186,6 +192,7 @@ private:
 
 	// 开场单音推进与超时参数
 	int32 CurrentIntroStepIndex = 0;
+	int32 NotifiedIntroStepIndex = 0;
 	float IntroIdleElapsedSeconds = 0.0f;
 	float IntroNoteTimeoutSeconds = 2.0f;
 	bool bIsIntroSequenceActive = false;
@@ -193,4 +200,6 @@ private:
 	// 下一个待触发的 Cue 索引
 	int32 NextCueEventIndex = 0;
 };
+
+
 
