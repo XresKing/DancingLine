@@ -14,6 +14,7 @@ class UInputMappingContext;
 class UNiagaraSystem;
 class UNiagaraComponent;
 
+// 超绝
 UENUM(BlueprintType)
 enum class ELineState : uint8
 {
@@ -55,6 +56,9 @@ protected:
 	TObjectPtr<UStaticMeshComponent> LineHeadComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
+	TObjectPtr<UStaticMeshComponent> LineHeadDecoration;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
 	TObjectPtr<UBoxComponent> CollisionComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
@@ -81,7 +85,7 @@ protected:
 	
 	// 上下文优先级
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Line|Input")
-	int32 InputMappingPriority = 0;
+	int32 InputMappingPriority = 10;
 	
 private:
 	ELineState CurrentState;	
