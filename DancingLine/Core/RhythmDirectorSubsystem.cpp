@@ -2,8 +2,6 @@
 
 
 #include "Core/RhythmDirectorSubsystem.h"
-
-#include "LinePawn.h"
 #include "Core/ResttableInterface.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -32,7 +30,6 @@ void URhythmDirectorSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	IntroIdleElapsedSeconds = 0.0f;
 	bIsIntroSequenceActive = false;
 	NextCueEventIndex = 0;
-	
 }
 
 void URhythmDirectorSubsystem::Deinitialize()
@@ -169,15 +166,10 @@ bool URhythmDirectorSubsystem::TriggerIntroStep()
 	const int32 PlayedStepIndex = CurrentIntroStepIndex;
 	const int32 TotalSteps = IntroNoteSounds.Num();
 	
-	if (CurrentIntroStepIndex == NotifiedIntroStepIndex)
-	{
-		CurrentIntroStepIndex++;
-		IntroIdleElapsedSeconds = 0.0f;
-		bIsIntroSequenceActive = true;
-		OnIntroNoteTriggeredDelegate.Broadcast(PlayedStepIndex, TotalSteps);
-		// 所以很他妈显然的，
-	}
-	
+	CurrentIntroStepIndex++;
+	IntroIdleElapsedSeconds = 0.0f;
+	bIsIntroSequenceActive = true;
+	OnIntroNoteTriggeredDelegate.Broadcast(PlayedStepIndex, TotalSteps);
 	
 	// 开场触发完成后广播
 	if (CurrentIntroStepIndex >= TotalSteps)
@@ -342,11 +334,6 @@ void URhythmDirectorSubsystem::UnregisterResettableObject(UObject* TargetObject)
 	{
 		return !ExistingObject.IsValid() || ExistingObject.Get() == TargetObject;
 	});
-}
-
-void URhythmDirectorSubsystem::NotifyIntroNoteTriggered(int32 IntroNoteIndex)
-{
-	NotifiedIntroStepIndex = IntroNoteIndex;
 }
 
 float URhythmDirectorSubsystem::GetCurrentAudioTime() const
@@ -527,4 +514,4 @@ void URhythmDirectorSubsystem::HandleAudioFinished()
 	}
 
 	SetPlaybackState(ERhythmPlaybackState::Finished);
-}
+}//

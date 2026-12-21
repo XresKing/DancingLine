@@ -117,7 +117,7 @@ void ADancingCameraRig::SnapToLineImmediately()
     }
 
     LaggedFocusLocation = TargetLinePawn -> GetActorLocation();
-    LaggedFollowYawRotation = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
+    //LaggedFollowYawRotation = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
 
     const FTransform DesiredTransform = bAlignOffsetWithLineDirection
         ? FTransform(LaggedFollowYawRotation + FollowRotation, LaggedFocusLocation + LaggedFollowYawRotation.RotateVector(FollowLocalOffset))
@@ -169,8 +169,8 @@ FTransform ADancingCameraRig::ComputeFollowCameraTransform(const float DeltaTime
 
     if(bAlignOffsetWithLineDirection)
     {
-        const FRotator TargetYaw = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
-        LaggedFollowYawRotation = FMath::RInterpTo(LaggedFollowYawRotation, TargetYaw, DeltaTime, DirectionLagSpeed);
+        //const FRotator TargetYaw = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
+        //LaggedFollowYawRotation = FMath::RInterpTo(LaggedFollowYawRotation, TargetYaw, DeltaTime, DirectionLagSpeed);
         const FVector DesiredLocation = LaggedFocusLocation + LaggedFollowYawRotation.RotateVector(FollowLocalOffset);
         return FTransform(LaggedFollowYawRotation + FollowRotation, DesiredLocation);
     }
