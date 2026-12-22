@@ -150,6 +150,7 @@ bool URhythmDirectorSubsystem::TriggerIntroStep()
 	{
 		StartMainTrack(0.0f);
 		OnIntroCompletedDelegate.Broadcast();
+		return true;
 	}
 	
 	if (ActiveIntroAudioComponent != nullptr && ActiveIntroAudioComponent->IsPlaying())
@@ -245,7 +246,7 @@ void URhythmDirectorSubsystem::PauseTrack()
 
 void URhythmDirectorSubsystem::ResumeTrack()
 {
-	if (CurrentState != ERhythmPlaybackState::Playing)
+	if (CurrentState != ERhythmPlaybackState::Paused)
 	{
 		return;
 	}
@@ -349,6 +350,41 @@ ERhythmPlaybackState URhythmDirectorSubsystem::GetCurrentAudioState() const
 float URhythmDirectorSubsystem::GetMainTrackDuration() const
 {
 	return MainTrackDuration;
+}
+
+void URhythmDirectorSubsystem::StartCustomTimer()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		// 记录当前世界时间作为“零点”
+		TimerStartTime = World->GetTimeSeconds();
+		StoppedElapsedTime = 0.0;
+		bIsTimerRunning = true;
+	}
+}
+
+void URhythmDirectorSubsystem::StopCustomTimer()
+{
+	if (bIsTimerRunning)
+	{
+		StoppedElapsedTime = GetElapsedTimerSeconds();
+		bIsTimerRunning = false;
+	}
+}
+
+double URhythmDirectorSubsystem::GetElapsedTimerSeconds() const
+{
+	if (!bIsTimerRunning)
+	{
+		return StoppedElapsedTime;
+	}
+
+	if (const UWorld* World = GetWorld())
+	{
+		return World->GetTimeSeconds() - TimerStartTime;
+	}
+
+	return 0.0;
 }
 
 bool URhythmDirectorSubsystem::EnsureMainAudioComponent()
@@ -495,13 +531,39 @@ void URhythmDirectorSubsystem::HandleAudioPlaybackPercent(
 	const float ReferenceDuration = (PlayingSoundWave != nullptr && PlayingSoundWave->GetDuration() > 0.0f)
 		? PlayingSoundWave->GetDuration()
 		: MainTrackDuration;
-
+	
 	if (ReferenceDuration <= 0.0f)
 	{
 		return;
 	}
 
-	LastReportedAudioTime = FMath::Clamp(PlaybackPercent, 0.0f, 1.0f) * ReferenceDuration;
+	const float ReportedTime = FMath::Clamp(PlaybackPercent, 0.0f, 1.0f) * ReferenceDuration;
+
+	if (!bHasValidAudioReport && CurrentAudioTime < 0.5f && ReportedTime > 0.5f)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("RhythmDirector: ReportedTime=%.3f (Percent=%.4f, Duration=%.3f)"),
+			ReportedTime,
+			PlaybackPercent,
+			ReferenceDuration
+		);
+		return;
+	}
+	if (bHasValidAudioReport && FMath::Abs(ReportedTime - CurrentAudioTime) > 1.0f)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("RhythmDirector: ReportedTime=%.3f, CurrentAudioTime=%.3f"),
+			ReportedTime,
+			CurrentAudioTime
+		);
+		return;
+	}
+
+	LastReportedAudioTime = ReportedTime;
 	LastReportedRealAudioTime = FPlatformTime::Seconds();
 	bHasValidAudioReport = true;
 }

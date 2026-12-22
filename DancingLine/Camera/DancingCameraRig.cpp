@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "Core/RhythmDirectorSubsystem.h"
 #include "Engine/World.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "LinePawn.h"
@@ -9,14 +10,29 @@
 ADancingCameraRig::ADancingCameraRig()
 {
     PrimaryActorTick.bCanEverTick = true;
-
-    MainCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("MainCameraComponent"));
-    SetRootComponent(MainCameraComponent);
+    
+    SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+    SetRootComponent(SceneRoot);
+    
+    // 初始化摄像机臂
+    SpringArmComp = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArmComp"));
+    SpringArmComp->SetupAttachment(RootComponent);
+    SpringArmComp->TargetArmLength = 800.0f;
+    SpringArmComp->SetRelativeRotation(FRotator(-25.0f, 0.0f, 0.0f));
+    SpringArmComp->bEnableCameraLag = true; 
+    SpringArmComp->CameraLagSpeed = 3.0f;
+    SpringArmComp->bInheritYaw = false; 
+    SpringArmComp->bDoCollisionTest = false;
+    
+    CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
+    CameraComponent -> SetupAttachment(SpringArmComp);
 }
 
 void ADancingCameraRig::BeginPlay()
 {
     Super::BeginPlay();
+    
+    CurrentCameraState = ECameraState::Follow;
 
     if(URhythmDirectorSubsystem* RhythmDirector = GetWorld() -> GetSubsystem<URhythmDirectorSubsystem>())
     {
@@ -25,12 +41,34 @@ void ADancingCameraRig::BeginPlay()
 
     if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
     {
-        // 避免 UE 默认把视角强制抢回 Pawn 身上
         PlayerController -> bAutoManageActiveCameraTarget = false;
         PlayerController -> SetViewTarget(this);
     }
+    
+    if (AActor* RawTarget = TargetActor.Get())
+    {
+        TargetRoot = RawTarget->GetRootComponent();
+        AddTickPrerequisiteActor(RawTarget);
+    }
+    
+    if (SpringArmComp)
+    {
+        DefaultArmLength = SpringArmComp->TargetArmLength;
+        DefaultCameraRotation = SpringArmComp->GetRelativeRotation();
 
-    SnapToLineImmediately();
+        // 初始目标 = 当前值
+        TargetArmLength = DefaultArmLength;
+        TargetCameraRotation = DefaultCameraRotation;
+    }
+    
+    if (CurrentCameraState == ECameraState::Follow)
+    {
+        if (const USceneComponent* TargetRootComponent = TargetRoot.Get())
+        {
+            const FVector TargetLocation = TargetRootComponent -> GetComponentLocation();
+            SetActorLocation(TargetLocation);
+        }
+    }
 }
 
 void ADancingCameraRig::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -46,134 +84,66 @@ void ADancingCameraRig::EndPlay(const EEndPlayReason::Type EndPlayReason)
     Super::EndPlay(EndPlayReason);
 }
 
-void ADancingCameraRig::BindTargetLine(ALinePawn* TargetLine)
+void ADancingCameraRig::Tick(float DeltaTime)
 {
-    TargetLinePawn = TargetLine;
-    SnapToLineImmediately();
-}
-
-void ADancingCameraRig::OnLevelReset_Implementation()
-{
-    bUsingExternalCamera = false;
-    CurrentMode = ECameraRigMode::FollowLine;
-
-    if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+    Super::Tick(DeltaTime);
+    
+    if (SpringArmComp)
     {
-        PlayerController -> SetViewTarget(this);
+        // 平滑改变臂长
+        float CurrentLen = SpringArmComp->TargetArmLength;
+        float NewLen = FMath::FInterpTo(CurrentLen, TargetArmLength, DeltaTime, CameraInterpSpeed);
+        SpringArmComp->TargetArmLength = NewLen;
+
+        // 平滑改变旋转 
+        FRotator CurrentRot = SpringArmComp->GetRelativeRotation();
+        FRotator NewRot = FMath::RInterpTo(CurrentRot, TargetCameraRotation, DeltaTime, CameraInterpSpeed);
+        SpringArmComp->SetRelativeRotation(NewRot);
     }
-
-    SnapToLineImmediately();
-}
-
-void ADancingCameraRig::EnterDetachedTransform(const FTransform& TargetWorldTransform, const float NewBlendSpeed)
-{
-    CurrentMode = ECameraRigMode::DetachedCinematic;
-    DetachedTargetTransform = TargetWorldTransform;
-    CinematicBlendSpeed = FMath::Max(0.1f, NewBlendSpeed);
-    bUsingExternalCamera = false;
-
-    if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+    
+    if (CurrentCameraState == ECameraState::Follow)
     {
-        PlayerController -> SetViewTarget(this);
-    }
-}
-
-void ADancingCameraRig::BlendToExternalCamera(AActor* ExternalCamera, const float BlendTime)
-{
-    if(ExternalCamera == nullptr)
-    {
-        return;
-    }
-
-    CurrentMode = ECameraRigMode::DetachedCinematic;
-    bUsingExternalCamera = true;
-
-    if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
-    {
-        PlayerController -> SetViewTargetWithBlend(ExternalCamera, FMath::Max(0.0f, BlendTime), VTBlend_Cubic);
-    }
-}
-
-void ADancingCameraRig::ReturnToFollowLine(const float BlendTime, const float NewBlendSpeed)
-{
-    CurrentMode = ECameraRigMode::FollowLine;
-    CinematicBlendSpeed = FMath::Max(0.1f, NewBlendSpeed);
-
-    if(bUsingExternalCamera)
-    {
-        bUsingExternalCamera = false;
-        if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+        if (const USceneComponent* TargetRootComponent = TargetRoot.Get())
         {
-            PlayerController -> SetViewTargetWithBlend(this, FMath::Max(0.0f, BlendTime), VTBlend_Cubic);
+            const FVector TargetLocation = TargetRootComponent -> GetComponentLocation();
+            SetActorLocation(TargetLocation);
         }
     }
 }
 
-void ADancingCameraRig::SnapToLineImmediately()
+void ADancingCameraRig::OnLevelReset_Implementation()
 {
-    if(!TargetLinePawn.IsValid())
+    if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
     {
-        return;
+        PlayerController -> SetViewTarget(this);
     }
 
-    LaggedFocusLocation = TargetLinePawn -> GetActorLocation();
-    //LaggedFollowYawRotation = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
-
-    const FTransform DesiredTransform = bAlignOffsetWithLineDirection
-        ? FTransform(LaggedFollowYawRotation + FollowRotation, LaggedFocusLocation + LaggedFollowYawRotation.RotateVector(FollowLocalOffset))
-        : FTransform(FollowRotation, LaggedFocusLocation + FollowLocalOffset);
-
-    SetActorTransform(DesiredTransform);
 }
 
-void ADancingCameraRig::Tick(float DeltaTime)
+void ADancingCameraRig::SetCameraTarget(float NewArmLength, FRotator NewRotation, float Speed)
 {
-    Super::Tick(DeltaTime);
-
-    if(bUsingExternalCamera)
-    {
-        return;
-    }
-
-    if(CurrentMode == ECameraRigMode::DetachedCinematic)
-    {
-        const FVector NextLoc = FMath::VInterpTo(GetActorLocation(), DetachedTargetTransform.GetLocation(), DeltaTime, CinematicBlendSpeed);
-        const FRotator NextRot = FMath::RInterpTo(GetActorRotation(), DetachedTargetTransform.Rotator(), DeltaTime, CinematicBlendSpeed);
-        SetActorLocationAndRotation(NextLoc, NextRot);
-        return;
-    }
-
-    if(!TargetLinePawn.IsValid())
-    {
-        return;
-    }
-
-    const FTransform DesiredTransform = ComputeFollowCameraTransform(DeltaTime);
-    const FVector NextLoc = FMath::VInterpTo(GetActorLocation(), DesiredTransform.GetLocation(), DeltaTime, CinematicBlendSpeed);
-    const FRotator NextRot = FMath::RInterpTo(GetActorRotation(), DesiredTransform.Rotator(), DeltaTime, CinematicBlendSpeed);
-    SetActorLocationAndRotation(NextLoc, NextRot);
+    TargetArmLength = NewArmLength;
+    TargetCameraRotation = NewRotation;
+    CameraInterpSpeed = Speed;
 }
 
-FTransform ADancingCameraRig::ComputeFollowCameraTransform(const float DeltaTime)
+void ADancingCameraRig::SetCameraFollowTarget(AActor* Target)
 {
-    const FVector TargetLocation = TargetLinePawn -> GetActorLocation();
-
-    // 水平滞后与垂直滞后拆开算：转弯自然划弧线，跳跃稳得住
-    const FVector2D CurrentXY(LaggedFocusLocation.X, LaggedFocusLocation.Y);
-    const FVector2D TargetXY(TargetLocation.X, TargetLocation.Y);
-    const FVector2D NextXY = FMath::Vector2DInterpTo(CurrentXY, TargetXY, DeltaTime, HorizontalLagSpeed);
-
-    LaggedFocusLocation.X = NextXY.X;
-    LaggedFocusLocation.Y = NextXY.Y;
-    LaggedFocusLocation.Z = FMath::FInterpTo(LaggedFocusLocation.Z, TargetLocation.Z, DeltaTime, VerticalLagSpeed);
-
-    if(bAlignOffsetWithLineDirection)
+    if (AActor* OldTarget = TargetActor.Get())
     {
-        //const FRotator TargetYaw = TargetLinePawn -> GetCurrentForwardLocation().Rotation();
-        //LaggedFollowYawRotation = FMath::RInterpTo(LaggedFollowYawRotation, TargetYaw, DeltaTime, DirectionLagSpeed);
-        const FVector DesiredLocation = LaggedFocusLocation + LaggedFollowYawRotation.RotateVector(FollowLocalOffset);
-        return FTransform(LaggedFollowYawRotation + FollowRotation, DesiredLocation);
+        RemoveTickPrerequisiteActor(OldTarget);
     }
 
-    return FTransform(FollowRotation, LaggedFocusLocation + FollowLocalOffset);
+    TargetActor = Target;
+    TargetRoot = (Target != nullptr) ? Target->GetRootComponent() : nullptr;
+
+    if (Target != nullptr)
+    {
+        AddTickPrerequisiteActor(Target);
+    }
+}
+
+void ADancingCameraRig::SetCameraState(ECameraState State)
+{
+    CurrentCameraState = State;
 }

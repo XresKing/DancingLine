@@ -3,32 +3,37 @@
 
 #include "Core/ALineTrail.h"
 
-// Sets default values
 AALineTrail::AALineTrail()
 {
- 	// Set this character to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false; // 不需要 Tick，被动更新
 
+	MeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeshComp"));
+	RootComponent = MeshComp;
+
+	MeshComp->SetSimulatePhysics(true);
+	MeshComp->SetEnableGravity(true);
+
+	MeshComp->SetCollisionProfileName(TEXT("PhysicsActor"));
 }
 
-// Called when the game starts or when spawned
-void AALineTrail::BeginPlay()
+void AALineTrail::UpdateTailGeometry(const FVector& Start, const FVector& End, const float Width, const float Height)
 {
-	Super::BeginPlay();
-	
+	FVector CenterLocation = (Start + End) * 0.5f;
+
+	FVector Direction = (End - Start);
+	float Length = Direction.Size();
+
+	if (Length < 0.1f) return;
+
+	FRotator Rotation = FRotationMatrix::MakeFromX(Direction).Rotator();
+
+	SetActorLocation(CenterLocation);
+	SetActorRotation(Rotation);
+
+	FVector NewScale;
+	NewScale.X = Length / 100.0f;
+	NewScale.Y = Width / 100.0f;
+	NewScale.Z = Height / 100.0f;
+
+	SetActorScale3D(NewScale);
 }
-
-// Called every frame
-void AALineTrail::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-}
-
-// Called to bind functionality to input
-void AALineTrail::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
-{
-	Super::SetupPlayerInputComponent(PlayerInputComponent);
-
-}
-

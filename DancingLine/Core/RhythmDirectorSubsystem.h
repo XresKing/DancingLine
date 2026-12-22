@@ -125,6 +125,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rhythm|Clock")
 	float GetMainTrackDuration() const;
 	
+	// 开始计时（从 0 开始）
+	UFUNCTION(BlueprintCallable, Category = "Rhythm|Clock")
+	void StartCustomTimer();
+
+	// 停止计时
+	UFUNCTION(BlueprintCallable, Category = "Rhythm|Clock")
+	void StopCustomTimer();
+
+	// 获取当前已流逝的精确时间（秒）
+	UFUNCTION(BlueprintPure, Category = "Rhythm|Clock")
+	double GetElapsedTimerSeconds() const;
+
+	// 是否正在计时
+	UFUNCTION(BlueprintPure, Category = "Rhythm|Clock")
+	bool IsTimerRunning() const { return bIsTimerRunning; }
+	
 	// ---多播代理的可绑定函数们---
 	UPROPERTY(BlueprintAssignable, Category = "Rhythm|Event")
 	FOnIntroNoteTriggered OnIntroNoteTriggeredDelegate;
@@ -192,5 +208,10 @@ private:
 
 	// 下一个待触发的 Cue 索引
 	int32 NextCueEventIndex = 0;
+	
+	// Intro时的计时器参数
+	double TimerStartTime = 0.0;
+	double StoppedElapsedTime = 0.0;
+	bool bIsTimerRunning = false;
 };
 

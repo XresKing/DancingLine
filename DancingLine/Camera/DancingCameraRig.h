@@ -9,10 +9,10 @@ class ALinePawn;
 class UCameraComponent;
 
 UENUM(BlueprintType)
-enum class ECameraRigMode : uint8
+enum class ECameraState : uint8
 {
-    FollowLine,
-    DetachedCinematic
+    Follow,
+    Cinematic
 };
 
 UCLASS()
@@ -25,68 +25,59 @@ public:
 
     virtual void Tick(float DeltaTime) override;
     virtual void OnLevelReset_Implementation() override;
-
+    
     UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void BindTargetLine(ALinePawn* TargetLine);
-
-    // 脱离线，平滑移向指定的世界坐标与角度（固定特写/横移扫镜）
+    void SetCameraTarget(float NewArmLength, FRotator NewRotation, float Speed);
+    
     UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void EnterDetachedTransform(const FTransform& TargetWorldTransform, const float NewBlendSpeed = 4.0f);
-
-    // 脱离线，交权给外部摄像机 Actor（例如 Sequencer 驱动的 CineCameraActor）
+    void SetCameraFollowTarget(AActor* Target);
+    
     UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void BlendToExternalCamera(AActor* ExternalCamera, const float BlendTime = 0.8f);
+    void SetCameraState(ECameraState State);
+    
+    // 目标臂长
+    float TargetArmLength;
 
-    // 回归以线为中心的滞后跟随
-    UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void ReturnToFollowLine(const float BlendTime = 0.8f, const float NewBlendSpeed = 4.0f);
+    // 目标旋转 (相对)
+    FRotator TargetCameraRotation;
 
-    // 瞬移回线头基准位置（重开防拖影）
-    UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void SnapToLineImmediately();
+    // 运镜的插值速度
+    float CameraInterpSpeed = 2.0f;
+
+    // 初始值 (用于复位)
+    float DefaultArmLength;
+    FRotator DefaultCameraRotation;
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera|Components")
-    TObjectPtr<UCameraComponent> MainCameraComponent;
+    // 根组件
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera|Rig")
+    TObjectPtr<USceneComponent> SceneRoot;
 
-    // 跟随模式相对线头焦点的偏移向量（决定机位角度与距离）
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow")
-    FVector FollowLocalOffset = FVector(-750.0f, -750.0f, 820.0f);
+    // 摄像头本体
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera|Rig")
+    TObjectPtr<UCameraComponent> CameraComponent;
+    
+    // 摄像机臂 
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera|Rig")
+    class USpringArmComponent* SpringArmComp;
 
-    // 跟随模式固定视角（常用斜 45° 俯视）
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow")
-    FRotator FollowRotation = FRotator(-38.0f, 45.0f, 0.0f);
+    // 缓存的线头的位置，在跟踪时用
+    UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Camera|Rig")
+    TWeakObjectPtr<AActor> TargetActor;
 
-    // 水平转弯滞后速度：数值越小滞后感越明显、弧线越丝滑（建议 3.0 ~ 7.0）
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow")
-    float HorizontalLagSpeed = 4.5f;
+    TWeakObjectPtr<USceneComponent> TargetRoot;
 
-    // 垂直跳跃滞后速度：通常略低于水平或稍高以保持画面稳定
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow")
-    float VerticalLagSpeed = 3.0f;
+    
+    // 滞后感
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rig", meta = (ClampMin = "0.0"))
+    float LocationLagSpeed = 6.0f;
 
-    // 是否跟随目标的当前前进朝向做额外视角偏转
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow")
-    bool bAlignOffsetWithLineDirection = false;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Follow", meta = (EditCondition = "bAlignOffsetWithLineDirection"))
-    float DirectionLagSpeed = 3.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rig", meta = (ClampMin = "0.0"))
+    float RotationLagSpeed = 6.0f;
 
 private:
-    FTransform ComputeFollowCameraTransform(const float DeltaTime);
-
-    UPROPERTY(Transient)
-    TWeakObjectPtr<ALinePawn> TargetLinePawn;
-
-    ECameraRigMode CurrentMode = ECameraRigMode::FollowLine;
-
-    FVector LaggedFocusLocation = FVector::ZeroVector;
-    FRotator LaggedFollowYawRotation = FRotator::ZeroRotator;
-
-    FTransform DetachedTargetTransform = FTransform::Identity;
-    float CinematicBlendSpeed = 4.0f;
-    bool bUsingExternalCamera = false;
+    ECameraState CurrentCameraState = ECameraState::Cinematic;
 };

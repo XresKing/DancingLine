@@ -7,6 +7,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "Core/RhythmDirectorSubsystem.h"
 #include "InputMappingContext.h"
+#include "NiagaraComponent.h"
 
 //#include "EnhancedInputSubsystems.h"
 //
@@ -20,10 +21,22 @@ ALinePawn::ALinePawn()
 	SceneRootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRootComponent"));
 	SetRootComponent(SceneRootComponent);
 	
+	LineHeadPivotComponent = CreateDefaultSubobject<USceneComponent>(TEXT("LineHeadPivotComponent"));
+	LineHeadPivotComponent -> SetupAttachment(SceneRootComponent);
+	
 	LineHeadComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LineHeadComponent"));
-	LineHeadComponent -> SetupAttachment(SceneRootComponent);
+	LineHeadComponent -> SetupAttachment(LineHeadPivotComponent);
 	LineHeadComponent -> SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	LineHeadComponent -> SetSimulatePhysics(false);
+	
+	LineHeadDecorationComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LineHeadDecorationComponent"));
+	LineHeadDecorationComponent -> SetupAttachment(LineHeadPivotComponent);
+	LineHeadDecorationComponent -> SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LineHeadDecorationComponent -> SetSimulatePhysics(false);
+	
+	LineTurnEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("LineTurnEffect"));
+	LineTurnEffect -> SetupAttachment(SceneRootComponent);
+	LineTurnEffect -> bAutoActivate = false;
 	
 	CollisionComponent = CreateDefaultSubobject<UBoxComponent>(TEXT("CollisionComponent"));
 	CollisionComponent -> SetupAttachment(SceneRootComponent);
@@ -35,6 +48,8 @@ ALinePawn::ALinePawn()
 	//AirTrialComponent = CreateDefaultSubobject<UNiagaraComponent>(TEXT("AirTrialComponent"));
 	//AirTrialComponent->SetupAttachment(SceneRootComponent);
 	//AirTrialComponent->SetAutoActivate(false);
+	
+	
 }
 
 // Called when the game starts or when spawned
@@ -42,13 +57,44 @@ void ALinePawn::BeginPlay()
 {
 	Super::BeginPlay();
 	//RegisterInputMappingContext();
+	
 }
 
 // Called every frame
 void ALinePawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-
+	//UpdateHorizontalMovement(DeltaTime);
+	const UWorld* World = GetWorld();
+	if (World == nullptr)
+	{
+		return;
+	}
+	if (URhythmDirectorSubsystem* RhythmDirector = World -> GetSubsystem<URhythmDirectorSubsystem>())
+	{
+		//RhythmDirector -> GetCurrentAudioState() == ERhythmPlaybackState::IntroWaiting 
+		//	? UpdateHorizontalMovement(DeltaTime) 
+		//	: UpdateHorizontalMovement(RhythmDirector -> GetCurrentAudioTime());
+		const ERhythmPlaybackState CurrentAudioState = RhythmDirector -> GetCurrentAudioState();
+		// UE_LOG(LogTemp, Log, TEXT("CurrentAudioState is %f"), DeltaTime);
+		if (CurrentAudioState == ERhythmPlaybackState::IntroWaiting)
+		{
+			if (!RhythmDirector -> IsTimerRunning())
+			{
+				RhythmDirector -> StartCustomTimer();
+			}
+			UpdateHorizontalMovement(RhythmDirector -> GetElapsedTimerSeconds());
+		}
+		else if (CurrentAudioState == ERhythmPlaybackState::Playing)
+		{
+			if (RhythmDirector -> IsTimerRunning())
+			{
+				//RhythmDirector -> StopCustomTimer();
+			}
+			UpdateHorizontalMovement(RhythmDirector -> GetCurrentAudioTime() + IntroOffsetTime);
+		}
+		
+	}
 }
 
 void ALinePawn::NotifyControllerChanged()
@@ -98,7 +144,6 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 {
 	(void)InputActionValue;
 	UE_LOG(LogTemp, Log, TEXT("LinePawn: Turn input started."));
-	// TODO: 处理转弯逻辑
 	URhythmDirectorSubsystem* RhythmDirector = GetWorld() -> GetSubsystem<URhythmDirectorSubsystem>();
 	if (RhythmDirector == nullptr)
 	{
@@ -106,19 +151,114 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 	}
 
 	const ERhythmPlaybackState CurrentPlaybackState = RhythmDirector -> GetCurrentAudioState();
-	if (CurrentPlaybackState == ERhythmPlaybackState::Idle ||
-		CurrentPlaybackState == ERhythmPlaybackState::IntroWaiting)
-	{
-		const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
-		UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发开场音符，是否进入正片=%s"), bEnteredMainTrack ? TEXT("true") : TEXT("false"));
-		return;
-	}
 
 	if (CurrentPlaybackState == ERhythmPlaybackState::Playing)
 	{
 		const float CurrentAudioTime = RhythmDirector->GetCurrentAudioTime();
 		UE_LOG(LogTemp, Log, TEXT("LinePawn: 正片转向，AudioTime=%.3f"), CurrentAudioTime);
 		// 下一步在此更新 TurnAnchorLocation / TurnAnchorAudioTime 与拖尾冻结
+	}
+	
+	// 如果还在等待，则第一击直接触发一次intronotehit,如果已经在Intro行进，则只有在正确的hitbox内按下才能触发triggerintrostep，否则就转向
+	float TurnAngle = bTurnLeft ? -90.0f : 90.0f;
+	switch (CurrentState)
+	{
+	case ELineState::IntroWaiting:
+		if (CurrentPlaybackState == ERhythmPlaybackState::Idle)
+		{
+			const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
+			UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发开场音符，是否进入正片=%s"), bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+		}
+		CurrentState = ELineState::IntroMoving;
+		TurnStartMusicTime = 0.0f;
+		LastTurnLocation = GetActorLocation();
+			
+		StartNewTailSegment();
+		
+		break;
+	case ELineState::IntroMoving:
+		LastTurnLocation = GetActorLocation();
+		TurnStartMusicTime = RhythmDirector -> GetElapsedTimerSeconds();
+		
+		// 处理转弯逻辑
+		AddActorLocalRotation(FRotator(.0f, TurnAngle, 0.0f));
+		bTurnLeft = !bTurnLeft;
+		LineTurnEffect -> Activate(true);
+		StartNewTailSegment();
+		UpdateCurrentTail();
+		
+		if (CurrentPlaybackState == ERhythmPlaybackState::IntroWaiting)
+		{
+			//if (hitbox == true)
+			//{
+			//	set hitbox = false;
+			//	RhythmDirector -> TriggerIntroStep();
+			//}
+			const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
+			UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发开场音符，是否进入正片=%s"), bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+			if (bEnteredMainTrack)
+			{
+				CurrentState = ELineState::Moving;
+				IntroOffsetTime = RhythmDirector -> GetElapsedTimerSeconds();
+			}
+		}
+		break;
+	case ELineState::Moving:
+		LastTurnLocation = GetActorLocation();
+		TurnStartMusicTime = RhythmDirector -> GetCurrentAudioTime() + IntroOffsetTime;
+		
+		//UpdateCurrentTail();
+		AddActorLocalRotation(FRotator(.0f, TurnAngle, 0.0f));
+		bTurnLeft = !bTurnLeft;
+		LineTurnEffect -> Activate(true);
+		StartNewTailSegment();
+		UpdateCurrentTail();
+		break;
+	case ELineState::Airborn:
+		break;
+	case ELineState::Dead:
+		break;
+	case ELineState::Finished:
+		break;
+	}
+}
+// 辅助函数：拖尾函数
+void ALinePawn::StartNewTailSegment()
+{
+	if (!TailClass) return;
+
+	// 生成参数
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// 在当前位置生成
+	CurrentTailSegment = GetWorld()->SpawnActor<AALineTrail>(
+		TailClass,
+		LastTurnLocation,
+		GetActorRotation(),
+		SpawnParams
+	);
+
+	if (CurrentTailSegment)
+	{
+		UStaticMeshComponent* SegMesh = CurrentTailSegment->GetStaticMeshComponent();
+		if (SegMesh)
+		{
+			SegMesh->SetSimulatePhysics(false); // 拉伸时不要物理模拟，否则会乱飞
+			SegMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			SegMesh->SetRenderCustomDepth(true);
+		}
+	}
+}
+
+void ALinePawn::UpdateCurrentTail()
+{
+	if (CurrentTailSegment)
+	{
+		FVector CurrentPos = GetActorLocation() + (GetActorForwardVector()*50);
+
+		CurrentTailSegment->UpdateTailGeometry(LastTurnLocation, CurrentPos, TailWidth, TailHeight);
 	}
 }
 
@@ -136,8 +276,15 @@ void ALinePawn::OnRestartInputStarted(const FInputActionValue& InputActionValue)
 
 void ALinePawn::UpdateHorizontalMovement(const float CurrentAudioTime)
 {
-	if (CurrentState != ELineState::Moving)
+	if (CurrentState == ELineState::IntroMoving || CurrentState == ELineState::Moving)
 	{
-		return;
+		float CurrentMusicTime = CurrentAudioTime;
+		float TimeSinceLastTurn = CurrentAudioTime - TurnStartMusicTime;
+		FVector NewLocation = LastTurnLocation + (GetActorForwardVector() * MoveSpeed * TimeSinceLastTurn);
+		
+		UE_LOG(LogTemp, Log, TEXT("CurrentAudioTime == %f \n TurnStartMusicTime == %f \n TimeSinceLastTurn == %f"), CurrentAudioTime, TurnStartMusicTime, TimeSinceLastTurn);
+
+		SetActorLocation(NewLocation, true);
 	}
+	UpdateCurrentTail();
 }

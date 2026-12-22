@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/BoxComponent.h"
+#include "Core/ALineTrail.h"
 #include "GameFramework/Pawn.h"
 
 #include "LinePawn.generated.h"
@@ -18,6 +19,7 @@ UENUM(BlueprintType)
 enum class ELineState : uint8
 {
 	IntroWaiting,
+	IntroMoving,
 	Moving,
 	Airborn,
 	Dead,
@@ -52,7 +54,13 @@ protected:
 	TObjectPtr<USceneComponent> SceneRootComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
+	TObjectPtr<USceneComponent> LineHeadPivotComponent;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
 	TObjectPtr<UStaticMeshComponent> LineHeadComponent;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
+	TObjectPtr<UStaticMeshComponent> LineHeadDecorationComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Line|Components")
 	TObjectPtr<UBoxComponent> CollisionComponent;
@@ -62,6 +70,24 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Line|Components")
 	TObjectPtr<UNiagaraSystem> DeathBurstEffect;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Line|Components")
+	TObjectPtr<UNiagaraComponent> LineTurnEffect;
+	
+	// 配置：生成的尾巴用哪个类
+	UPROPERTY(EditDefaultsOnly, Category = "Line|Components")
+	TSubclassOf<AALineTrail> TailClass;
+
+	// 尾巴的宽
+	UPROPERTY(EditAnywhere, Category = "Line|Components")
+	float TailWidth = 100.0f;
+
+	// 尾巴的高
+	UPROPERTY(EditAnywhere, Category = "Line|Components")
+	float TailHeight = 100.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Line|Components")
+	float MoveSpeed = 600.0f;
 	
 
 	// 绑定输入动作回调
@@ -86,6 +112,9 @@ protected:
 private:
 	ELineState CurrentState;	
 	
+	void StartNewTailSegment();
+	void UpdateCurrentTail();
+	
 	// 注册本地玩家上下文
 	void RegisterInputMappingContext();
 	
@@ -94,4 +123,17 @@ private:
 	
 	// 重开瞬间回调
 	void OnRestartInputStarted(const FInputActionValue& InputActionValue);
-};//
+	
+	UPROPERTY()
+	AALineTrail* CurrentTailSegment;
+	
+	// 当前这一段的起始位置（即上一次转弯的位置）
+	FVector LastTurnLocation;
+	
+	// 用来记录下一次是左转还是右转 (true=左, false=右)
+	bool bTurnLeft = true;
+	
+	float MusicStartTime = 0.0f;
+	float TurnStartMusicTime = 0.0f;
+	float IntroOffsetTime = 0.0f;
+};
