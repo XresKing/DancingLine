@@ -210,6 +210,7 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 			if (bCanTriggerIntroNote)
 			{
 				const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
+				
 				if (GEngine != nullptr)
 				{
 					const FString DebugMessage = 
@@ -295,13 +296,14 @@ void ALinePawn::OnRestartInputStarted(const FInputActionValue& InputActionValue)
 	}
 	UE_LOG(LogTemp, Log, TEXT("LinePawn: Restart input started."));
 	
-	bTurnLeft = true;
 	CurrentState = ELineState::IntroWaiting;
+	bTurnLeft = true;
 	bTurnLeft = bInitialTurnLeft;
 	bCanTriggerIntroNote = false;
 	TurnStartMusicTime = 0.0f;
 	IntroOffsetTime = 0.0f;
 	LastTurnLocation = InitialTransform.GetLocation();
+	Hitbox.Reset();
 	SetActorTransform(InitialTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	for (TWeakObjectPtr<AALineTrail>& TailSegment : SpawnedTailSegments)
 	{
@@ -351,12 +353,13 @@ void ALinePawn::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AAc
 		// 超绝无敌雷霆爆炸返回 
 		return;
 	}
-	if (const AUnifiedEventBox* IntroNoteTriggerBox = Cast<AUnifiedEventBox>(OtherActor))
+	if (AUnifiedEventBox* IntroNoteTriggerBox = Cast<AUnifiedEventBox>(OtherActor))
 	{
 		if (IntroNoteTriggerBox -> EventType == EUnifiedEventType::IntroNoteWindow)
 		{
 			if (IntroNoteTriggerBox -> IsTriggerable())
 			{
+				Hitbox = IntroNoteTriggerBox;
 				bCanTriggerIntroNote = true;
 			}
 		}
@@ -377,7 +380,11 @@ void ALinePawn::HandleEndOverlap(UPrimitiveComponent* OverlappedComponent, AActo
 	{
 		if (IntroNoteTriggerBox -> EventType == EUnifiedEventType::IntroNoteWindow)
 		{
-			bCanTriggerIntroNote = false;
+			if (Hitbox.Get() == IntroNoteTriggerBox)
+			{
+				bCanTriggerIntroNote = false;
+				Hitbox.Reset();	
+			}
 		}
 		//IntroNoteTriggerBox -> MarkTriggered();
 	}
