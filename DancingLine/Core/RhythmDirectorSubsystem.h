@@ -71,6 +71,8 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual bool IsTickable() const override;
 	
+	int32 GetCurrentIntroNoteIndex() const;
+	
 	// 配置关卡音乐、开场的音符、事件表
 	UFUNCTION(BlueprintCallable, Category = "Rhythm|Setup")
 	void ConfigureLevelTrack(USoundBase* NewMainSoundTrack,

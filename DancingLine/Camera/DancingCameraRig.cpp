@@ -55,6 +55,10 @@ void ADancingCameraRig::BeginPlay()
     {
         DefaultArmLength = SpringArmComp->TargetArmLength;
         DefaultCameraRotation = SpringArmComp->GetRelativeRotation();
+        
+        // 存起初始值
+        InitialSpringArmLength = DefaultArmLength;
+        InitialCameraRotation = DefaultCameraRotation;
 
         // 初始目标 = 当前值
         TargetArmLength = DefaultArmLength;
@@ -66,6 +70,7 @@ void ADancingCameraRig::BeginPlay()
         if (const USceneComponent* TargetRootComponent = TargetRoot.Get())
         {
             const FVector TargetLocation = TargetRootComponent -> GetComponentLocation();
+            InitialCameraLocation = TargetLocation;
             SetActorLocation(TargetLocation);
         }
     }
@@ -115,12 +120,14 @@ void ADancingCameraRig::OnLevelReset_Implementation()
 {
     if(APlayerController* PlayerController = UGameplayStatics::GetPlayerController(GetWorld(), 0))
     {
+        PlayerController -> bAutoManageActiveCameraTarget = false;
         PlayerController -> SetViewTarget(this);
     }
-
+    SetActorLocation(InitialCameraLocation);
+    SetCameraTarget(InitialSpringArmLength, InitialCameraRotation, CameraInterpSpeed);
 }
 
-void ADancingCameraRig::SetCameraTarget(float NewArmLength, FRotator NewRotation, float Speed)
+void ADancingCameraRig::SetCameraTarget(const float NewArmLength, const FRotator NewRotation, const float Speed)
 {
     TargetArmLength = NewArmLength;
     TargetCameraRotation = NewRotation;

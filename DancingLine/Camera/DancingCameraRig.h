@@ -27,7 +27,7 @@ public:
     virtual void OnLevelReset_Implementation() override;
     
     UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
-    void SetCameraTarget(float NewArmLength, FRotator NewRotation, float Speed);
+    void SetCameraTarget(const float NewArmLength, const FRotator NewRotation, const float Speed);
     
     UFUNCTION(BlueprintCallable, Category = "Camera|Rig")
     void SetCameraFollowTarget(AActor* Target);
@@ -79,5 +79,11 @@ protected:
     float RotationLagSpeed = 6.0f;
 
 private:
+    // 初始值们
+    ECameraState InitialCameraState = ECameraState::Follow;
+    float InitialSpringArmLength = .0f;
+    FRotator InitialCameraRotation = FRotator(.0,.0,.0);
+    FVector InitialCameraLocation = FVector(.0,.0,.0);
+    
     ECameraState CurrentCameraState = ECameraState::Cinematic;
 };

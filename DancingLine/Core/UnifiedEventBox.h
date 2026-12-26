@@ -24,6 +24,7 @@ enum class EUnifiedEventType : uint8
 	JumpTriggered
 };
 
+// 出事的时候，各大场景机关都监听这玩意儿，当然线也监听这个
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnUnifiedEventTriggered, AUnifiedEventBox*, EventBox, ALinePawn*, TriggeringLine);
 
 UCLASS()
@@ -71,39 +72,39 @@ public:
 	FVector NextTurnDirection = FVector(0.0f, 1.0f, 0.0f);
 
 	// --- Jump 专属参数 ---
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
-		meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered", EditConditionHides))
-	TObjectPtr<UCurveFloat> JumpCurve = nullptr;
-
-	// 勾选后落地强行对齐 OverrideLandingZ；不勾则用“起跳 Z + 曲线终值”
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
-		meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered", EditConditionHides))
-	bool bOverrideLandingZ = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
-		meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered && bOverrideLandingZ", EditConditionHides))
-	float OverrideLandingZ = 0.0f;
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered", EditConditionHides))
+	//TObjectPtr<UCurveFloat> JumpCurve = nullptr;
+//
+	//// 勾选后落地强行对齐 OverrideLandingZ；不勾则用“起跳 Z + 曲线终值”
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered", EditConditionHides))
+	//bool bOverrideLandingZ = false;
+//
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Jump",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::JumpTriggered && bOverrideLandingZ", EditConditionHides))
+	//float OverrideLandingZ = 0.0f;
 
 	// 代理：场景机关/路灯/蓝图可直接监听
 	UPROPERTY(BlueprintAssignable, Category = "EventBox|Events")
 	FOnUnifiedEventTriggered OnUnifiedEventTriggeredDelegate;
 
 	// --- Camera 专属参数 ---
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
-		meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered", EditConditionHides))
-	TObjectPtr<AActor> ExternalCameraActor = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
-		meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered && ExternalCameraActor == nullptr", EditConditionHides))
-	FTransform DetachedTargetTransform = FTransform::Identity;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
-		meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered || EventType == EUnifiedEventType::CameraFollowTriggered", EditConditionHides))
-	float CameraBlendTime = 0.8f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
-		meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered || EventType == EUnifiedEventType::CameraFollowTriggered", EditConditionHides))
-	float CameraBlendSpeed = 4.0f;
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered", EditConditionHides))
+	//TObjectPtr<AActor> ExternalCameraActor = nullptr;
+//
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered && ExternalCameraActor == nullptr", EditConditionHides))
+	//FTransform DetachedTargetTransform = FTransform::Identity;
+//
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered || EventType == EUnifiedEventType::CameraFollowTriggered", EditConditionHides))
+	//float CameraBlendTime = 0.8f;
+//
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Camera",
+	//	meta = (EditCondition = "EventType == EUnifiedEventType::CameraDetachTriggered || EventType == EUnifiedEventType::CameraFollowTriggered", EditConditionHides))
+	//float CameraBlendSpeed = 4.0f;
 
 	// --- LevelCue 专属参数 ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EventBox|Cue",

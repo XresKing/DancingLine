@@ -44,12 +44,12 @@ ALinePawn::ALinePawn()
 	CollisionComponent -> SetGenerateOverlapEvents(true);
 	CollisionComponent -> SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	CollisionComponent -> SetCollisionResponseToAllChannels(ECR_Overlap);
+	CollisionComponent -> SetCollisionObjectType(ECC_Pawn);
+
 	
 	//AirTrialComponent = CreateDefaultSubobject<UNiagaraComponent>(TEXT("AirTrialComponent"));
 	//AirTrialComponent->SetupAttachment(SceneRootComponent);
 	//AirTrialComponent->SetAutoActivate(false);
-	
-	
 }
 
 // Called when the game starts or when spawned
@@ -58,6 +58,15 @@ void ALinePawn::BeginPlay()
 	Super::BeginPlay();
 	//RegisterInputMappingContext();
 	
+	InitialTransform = GetActorTransform();
+	bInitialTurnLeft = bTurnLeft;
+	LastTurnLocation = InitialTransform.GetLocation();
+	
+	if (CollisionComponent != nullptr)
+	{
+		CollisionComponent -> OnComponentBeginOverlap.AddUniqueDynamic(this, &ALinePawn::HandleBeginOverlap);
+		CollisionComponent -> OnComponentEndOverlap.AddUniqueDynamic(this, &ALinePawn::HandleEndOverlap);
+	}
 }
 
 // Called every frame
@@ -81,15 +90,18 @@ void ALinePawn::Tick(float DeltaTime)
 		{
 			if (!RhythmDirector -> IsTimerRunning())
 			{
-				RhythmDirector -> StartCustomTimer();
+				if (CurrentState == ELineState::IntroMoving)
+				{
+					RhythmDirector -> StartCustomTimer();
+				}
 			}
 			UpdateHorizontalMovement(RhythmDirector -> GetElapsedTimerSeconds());
 		}
-		else if (CurrentAudioState == ERhythmPlaybackState::Playing)
+		else if (CurrentAudioState == ERhythmPlaybackState::Playing || CurrentState == ELineState::IntroWaiting)
 		{
 			if (RhythmDirector -> IsTimerRunning())
 			{
-				//RhythmDirector -> StopCustomTimer();
+				RhythmDirector -> StopCustomTimer();
 			}
 			UpdateHorizontalMovement(RhythmDirector -> GetCurrentAudioTime() + IntroOffsetTime);
 		}
@@ -156,7 +168,6 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 	{
 		const float CurrentAudioTime = RhythmDirector->GetCurrentAudioTime();
 		UE_LOG(LogTemp, Log, TEXT("LinePawn: 正片转向，AudioTime=%.3f"), CurrentAudioTime);
-		// 下一步在此更新 TurnAnchorLocation / TurnAnchorAudioTime 与拖尾冻结
 	}
 	
 	// 如果还在等待，则第一击直接触发一次intronotehit,如果已经在Intro行进，则只有在正确的hitbox内按下才能触发triggerintrostep，否则就转向
@@ -167,15 +178,22 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 		if (CurrentPlaybackState == ERhythmPlaybackState::Idle)
 		{
 			const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
-			UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发开场音符，是否进入正片=%s"), bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+			if (GEngine != nullptr)
+			{
+				const FString DebugMessage = 
+					FString::Printf(TEXT("LinePawn: 触发第%d个开场音符，是否进入正片=%s"),
+						RhythmDirector -> GetCurrentIntroNoteIndex(),bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+				GEngine -> AddOnScreenDebugMessage(1, 3.0f, FColor::Cyan, DebugMessage);
+			}
+
+			UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发第%d个开场音符，是否进入正片=%s"), RhythmDirector -> GetCurrentIntroNoteIndex(),bEnteredMainTrack ? TEXT("true") : TEXT("false"));
 		}
 		CurrentState = ELineState::IntroMoving;
-		TurnStartMusicTime = 0.0f;
-		LastTurnLocation = GetActorLocation();
-			
+		TurnStartMusicTime = RhythmDirector -> GetElapsedTimerSeconds();
+		LastTurnLocation = InitialTransform.GetLocation();
 		StartNewTailSegment();
-		
 		break;
+		
 	case ELineState::IntroMoving:
 		LastTurnLocation = GetActorLocation();
 		TurnStartMusicTime = RhythmDirector -> GetElapsedTimerSeconds();
@@ -189,17 +207,22 @@ void ALinePawn::OnTurnInputStarted(const FInputActionValue& InputActionValue)
 		
 		if (CurrentPlaybackState == ERhythmPlaybackState::IntroWaiting)
 		{
-			//if (hitbox == true)
-			//{
-			//	set hitbox = false;
-			//	RhythmDirector -> TriggerIntroStep();
-			//}
-			const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
-			UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发开场音符，是否进入正片=%s"), bEnteredMainTrack ? TEXT("true") : TEXT("false"));
-			if (bEnteredMainTrack)
+			if (bCanTriggerIntroNote)
 			{
-				CurrentState = ELineState::Moving;
-				IntroOffsetTime = RhythmDirector -> GetElapsedTimerSeconds();
+				const bool bEnteredMainTrack = RhythmDirector->TriggerIntroStep();
+				if (GEngine != nullptr)
+				{
+					const FString DebugMessage = 
+						FString::Printf(TEXT("LinePawn: 触发第%d个开场音符，是否进入正片=%s"),
+							RhythmDirector -> GetCurrentIntroNoteIndex(),bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+					GEngine -> AddOnScreenDebugMessage(1, 3.0f, FColor::Cyan, DebugMessage);
+				}
+				UE_LOG(LogTemp, Log, TEXT("LinePawn: 触发第%d个开场音符，是否进入正片=%s"), RhythmDirector -> GetCurrentIntroNoteIndex(),bEnteredMainTrack ? TEXT("true") : TEXT("false"));
+				if (bEnteredMainTrack)
+				{
+					CurrentState = ELineState::Moving;
+					IntroOffsetTime = RhythmDirector -> GetElapsedTimerSeconds();
+				}
 			}
 		}
 		break;
@@ -249,6 +272,7 @@ void ALinePawn::StartNewTailSegment()
 			SegMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 			SegMesh->SetRenderCustomDepth(true);
 		}
+		SpawnedTailSegments.Add(CurrentTailSegment);
 	}
 }
 
@@ -265,8 +289,34 @@ void ALinePawn::UpdateCurrentTail()
 void ALinePawn::OnRestartInputStarted(const FInputActionValue& InputActionValue)
 {
 	(void)InputActionValue;
+	if (GEngine != nullptr)
+	{
+		GEngine -> AddOnScreenDebugMessage(-1, 3.0f, FColor::Green, TEXT("LinePawn: Restart input started."));
+	}
 	UE_LOG(LogTemp, Log, TEXT("LinePawn: Restart input started."));
-	// TODO: 重开
+	
+	bTurnLeft = true;
+	CurrentState = ELineState::IntroWaiting;
+	bTurnLeft = bInitialTurnLeft;
+	bCanTriggerIntroNote = false;
+	TurnStartMusicTime = 0.0f;
+	IntroOffsetTime = 0.0f;
+	LastTurnLocation = InitialTransform.GetLocation();
+	SetActorTransform(InitialTransform, false, nullptr, ETeleportType::TeleportPhysics);
+	for (TWeakObjectPtr<AALineTrail>& TailSegment : SpawnedTailSegments)
+	{
+		if (AALineTrail* ValidTail = TailSegment.Get())
+		{
+			ValidTail -> Destroy();
+		}
+	}
+	SpawnedTailSegments.Empty();
+	CurrentTailSegment = nullptr;
+	if (LineTurnEffect != nullptr)
+	{
+		LineTurnEffect -> DeactivateImmediate();
+	}
+	
 	URhythmDirectorSubsystem* RhythmDirector = GetWorld()->GetSubsystem<URhythmDirectorSubsystem>();
 	if (RhythmDirector != nullptr)
 	{
@@ -282,9 +332,53 @@ void ALinePawn::UpdateHorizontalMovement(const float CurrentAudioTime)
 		float TimeSinceLastTurn = CurrentAudioTime - TurnStartMusicTime;
 		FVector NewLocation = LastTurnLocation + (GetActorForwardVector() * MoveSpeed * TimeSinceLastTurn);
 		
-		UE_LOG(LogTemp, Log, TEXT("CurrentAudioTime == %f \n TurnStartMusicTime == %f \n TimeSinceLastTurn == %f"), CurrentAudioTime, TurnStartMusicTime, TimeSinceLastTurn);
+		//UE_LOG(LogTemp, Log, TEXT("CurrentAudioTime == %f \n TurnStartMusicTime == %f \n TimeSinceLastTurn == %f"), CurrentAudioTime, TurnStartMusicTime, TimeSinceLastTurn);
 
 		SetActorLocation(NewLocation, true);
 	}
 	UpdateCurrentTail();
+}
+
+void ALinePawn::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex,
+		bool bFromSweep,
+		const FHitResult& SweepResult
+	)
+{
+	if (!IsValid(OtherActor) || OtherActor == this || OtherActor == CurrentTailSegment)
+	{
+		// 超绝无敌雷霆爆炸返回 
+		return;
+	}
+	if (const AUnifiedEventBox* IntroNoteTriggerBox = Cast<AUnifiedEventBox>(OtherActor))
+	{
+		if (IntroNoteTriggerBox -> EventType == EUnifiedEventType::IntroNoteWindow)
+		{
+			if (IntroNoteTriggerBox -> IsTriggerable())
+			{
+				bCanTriggerIntroNote = true;
+			}
+		}
+	}
+}
+
+void ALinePawn::HandleEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex
+	)
+{
+	if (!IsValid(OtherActor) || OtherActor == this || OtherActor == CurrentTailSegment)
+	{
+		// 超绝无敌雷霆爆炸返回 
+		return;
+	}
+	if (AUnifiedEventBox* IntroNoteTriggerBox = Cast<AUnifiedEventBox>(OtherActor))
+	{
+		if (IntroNoteTriggerBox -> EventType == EUnifiedEventType::IntroNoteWindow)
+		{
+			bCanTriggerIntroNote = false;
+		}
+		//IntroNoteTriggerBox -> MarkTriggered();
+	}
 }

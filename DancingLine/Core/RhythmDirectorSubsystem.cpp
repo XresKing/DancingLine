@@ -281,6 +281,10 @@ void URhythmDirectorSubsystem::RestartLevel(const bool bRestartFromIntro)
 	IntroIdleElapsedSeconds = 0.0f;
 	bIsIntroSequenceActive = false;
 	NextCueEventIndex = 0;
+	TimerStartTime = 0.0;
+	StoppedElapsedTime = 0.0;
+	bIsTimerRunning = false;
+
 	
 	for (FRhythmCueEvent& CueEvent : CueEvents)
 	{
@@ -577,3 +581,8 @@ void URhythmDirectorSubsystem::HandleAudioFinished()
 
 	SetPlaybackState(ERhythmPlaybackState::Finished);
 }//
+
+int32 URhythmDirectorSubsystem::GetCurrentIntroNoteIndex() const
+{
+	return CurrentIntroStepIndex;
+}

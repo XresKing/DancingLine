@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/BoxComponent.h"
 #include "Core/ALineTrail.h"
+#include "Core/UnifiedEventBox.h"
 #include "GameFramework/Pawn.h"
 
 #include "LinePawn.generated.h"
@@ -110,7 +111,15 @@ protected:
 	int32 InputMappingPriority = 0;
 	
 private:
-	ELineState CurrentState;	
+	// 初始值
+	ELineState InitialState;
+	FTransform InitialTransform;
+	bool bInitialTurnLeft = true;
+	
+	// 记录所有已生成的拖尾段
+	TArray<TWeakObjectPtr<AALineTrail>> SpawnedTailSegments;
+	
+	ELineState CurrentState;
 	
 	void StartNewTailSegment();
 	void UpdateCurrentTail();
@@ -124,6 +133,25 @@ private:
 	// 重开瞬间回调
 	void OnRestartInputStarted(const FInputActionValue& InputActionValue);
 	
+	// 碰撞瞬间回调
+	UFUNCTION()
+	void HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex,
+		bool bFromSweep,
+		const FHitResult& SweepResult
+	);
+	
+	UFUNCTION()
+	void HandleEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex
+	);
+	
+	// 场景中触发的box
+	UPROPERTY()
+	TWeakObjectPtr<AUnifiedEventBox> Hitbox;
+	
 	UPROPERTY()
 	AALineTrail* CurrentTailSegment;
 	
@@ -132,6 +160,9 @@ private:
 	
 	// 用来记录下一次是左转还是右转 (true=左, false=右)
 	bool bTurnLeft = true;
+	
+	// 用来记录现在是否在按键窗口内
+	bool bCanTriggerIntroNote = false;
 	
 	float MusicStartTime = 0.0f;
 	float TurnStartMusicTime = 0.0f;
